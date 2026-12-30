@@ -1,0 +1,6 @@
+[web]
+# For local deployment
+localhost ansible_connection=local
+
+# For DigitalOcean deployment, uncomment and update:
+# droplet ansible_host=<droplet_ip> ansible_user=root

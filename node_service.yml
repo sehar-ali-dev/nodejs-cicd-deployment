@@ -1,0 +1,7 @@
+---
+- name: Deploy Node.js Service
+  hosts: web
+  become: no
+  roles:
+    - role: app
+      tags: ['app']

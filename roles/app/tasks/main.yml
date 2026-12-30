@@ -1,0 +1,27 @@
+---
+- name: Create app directory
+  file:
+    path: /tmp/nodejs-app
+    state: directory
+    mode: '0755'
+
+- name: Copy package.json
+  copy:
+    src: "{{ playbook_dir }}/package.json"
+    dest: /tmp/nodejs-app/package.json
+
+- name: Copy server.js
+  copy:
+    src: "{{ playbook_dir }}/server.js"
+    dest: /tmp/nodejs-app/server.js
+
+- name: Install npm dependencies
+  npm:
+    path: /tmp/nodejs-app
+    state: present
+
+- name: Start or reload Node.js app on port 8080 with pm2
+  shell: |
+    PORT=8080 pm2 delete nodejs-app || true
+    PORT=8080 pm2 start /tmp/nodejs-app/server.js --name nodejs-app
+    pm2 save
