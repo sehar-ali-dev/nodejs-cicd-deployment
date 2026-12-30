@@ -1,4 +1,4 @@
-name: Deploy Node.js App - Auto
+name: Deploy Node.js App
 
 on:
   push:
@@ -17,25 +17,13 @@ jobs:
         with:
           node-version: '20'
       
-      - name: Install Ansible
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ansible
+      - name: Install dependencies
+        run: npm install
       
-      - name: Install PM2
-        run: sudo npm install -g pm2
-      
-      - name: Update inventory.ini for local
-        run: |
-          echo "[web]" > inventory.ini
-          echo "localhost ansible_connection=local" >> inventory.ini
-      
-      - name: Run Ansible Playbook
-        run: ansible-playbook -i inventory.ini node_service.yml --tags app
-        env:
-          ANSIBLE_ROLES_PATH: ${{ github.workspace }}/roles
+      - name: Start server
+        run: node server.js &
       
       - name: Test deployment
         run: |
           sleep 5
-          curl http://localhost:8080 || exit 1
+          curl http://localhost:8080
