@@ -2,6 +2,10 @@
 
 Simple Node.js application with automated deployment using GitHub Actions and Ansible.
 
+## Project URL
+
+https://roadmap.sh/projects/nodejs-service-deployment
+
 ## Prerequisites
 
 - GitHub repository created
