@@ -1,6 +1,6 @@
 # Node.js CI/CD Deployment
 
-Simple Node.js application with automated deployment using GitHub Actions and Ansible.
+Simple Node.js (Express) application with automated deployment using **GitHub Actions**, **Ansible**, and a **local Ubuntu 22.04 Docker container** inside WSL 2.
 
 ## Project URL
 
@@ -9,127 +9,109 @@ https://roadmap.sh/projects/nodejs-service-deployment
 ## Prerequisites
 
 - GitHub repository created
-- Ansible installed (for local testing)
+- Docker installed and running (with WSL 2 Ubuntu)
+- Ansible installed locally
 
 ## Project Structure
 
-```
+```text
 .
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml       # GitHub Actions workflow
+│       └── deploy.yml       # GitHub Actions CI/CD workflow
 ├── roles/
 │   └── app/
 │       └── tasks/
-│           └── main.yml     # Ansible tasks for deployment
-├── inventory.ini            # Ansible inventory file
+│           └── main.yml     # Ansible tasks for Node.js, PM2 & app deployment
+├── inventory.ini            # Local Docker Ansible inventory
+├── inventory.ini.example    # Example inventory for a remote VPS/Droplet
 ├── node_service.yml         # Ansible playbook
 ├── package.json             # Node.js dependencies
 ├── server.js                # Express application
-└── README.md                # This file
-```
+├── .gitignore
+└── README.md                # Project documentation
+Local Free Simulation (No Paid Cloud / DigitalOcean)
 
-## Setup Instructions
+Instead of provisioning a paid cloud VPS (e.g., DigitalOcean or AWS), this project simulates the remote server environment completely free using a local Ubuntu 22.04 Docker container inside WSL 2.
 
-### 1. Manual Deployment (Test)
+Server Substitute: Docker container nodejs-server (Ubuntu 22.04) mapped to localhost:8081:80.
+Ansible Connection: Configured in inventory.ini using ansible_connection=docker, ansible_user=root, and ansible_become=false.
+Process Manager: PM2 runs server.js on port 80 inside the container, returning Hello, world! at http://localhost:8081.
+GitHub Actions CI/CD:
+ci-check runs automatically on every push to main (installs dependencies and validates server.js syntax) — passing with a green check ✅.
+deploy-ssh contains the production-ready appleboy/ssh-action deployment workflow using GitHub Secrets (SERVER_IP, SERVER_USER, SSH_PRIVATE_KEY), guarded by if: ${{ vars.ENABLE_REMOTE_DEPLOY == 'true' }} so it safely skips when no real cloud VPS is attached.
+Setup & Deployment Instructions
+1. Start the Local Ubuntu Server Container
 
-For local testing, run:
+If the container is not already created:
 
-```bash
+docker run -d --name nodejs-server -p 8081:80 ubuntu:22.04 sleep infinity
+docker exec nodejs-server apt-get update
+docker exec nodejs-server apt-get install -y python3
+
+If it already exists, simply start it:
+
+docker start nodejs-server
+2. Task #1: Manual Ansible Deployment
+
+Run the playbook against the local Docker container:
+
 ansible-playbook -i inventory.ini node_service.yml --tags app
-```
 
-The application should be accessible at `http://localhost:8080`
+The application will be accessible at http://localhost:8081.
 
-**Note:** Make sure Node.js and npm are installed on your system before running the playbook.
+3. Task #2: Automated CI/CD with GitHub Actions
 
-### 2. GitHub Actions Setup
+Push your changes to the main branch:
 
-The workflow is configured for local deployment on GitHub Actions runner. No secrets are required.
-
-#### Step 2.1: Push to GitHub
-
-```bash
 git add .
-git commit -m "Add GitHub Actions workflow for deployment"
+git commit -m "Docs: update README with local Docker simulation and CI/CD workflow details"
 git push origin main
-```
 
-### 3. Automated Deployment
+After pushing, go to GitHub → Actions tab:
 
-After pushing to GitHub, the workflow will automatically:
-1. Checkout your code
-2. Install Ansible
-3. Update inventory for local deployment
-4. Run the Ansible playbook to deploy the app
+ci-check runs on ubuntu-latest, installs dependencies, and checks server.js syntax.
+deploy-ssh stays safely skipped until a real VPS is configured and ENABLE_REMOTE_DEPLOY is set to true.
+How It Works
+Application (server.js)
+Simple Express.js server
+Serves Hello, world! on the root (/) route
+Listens on port 80 inside the container (exposed as localhost:8081)
+Ansible Playbook (node_service.yml)
+Installs prerequisites (ca-certificates, curl, gnupg, git), Node.js 20.x, and PM2
+Creates /opt/nodejs-app and copies package.json and server.js
+Installs npm dependencies
+Starts and manages the application with PM2 on port 80
+Waits until port 80 is actively responding
+Verification
 
-Check the workflow status in: GitHub → Actions tab
+Run these commands to verify everything is working:
 
-## How It Works
+# Check PM2 process status inside the container
+docker exec nodejs-server pm2 list
 
-### Application
-- Simple Express.js server
-- Returns "Hello, world!" on root route
-- Runs on port 8080
+# Test the HTTP endpoint
+curl -i http://localhost:8081
 
-### Ansible Playbook (`node_service.yml`)
-- Creates app directory (`/tmp/nodejs-app`)
-- Copies application files
-- Installs npm dependencies
-- Uses PM2 to manage the process
-- Runs on port 8080
+Expected response body:
 
-### GitHub Actions Workflow
-- Triggers on push to `main` branch
-- Runs on GitHub Actions runner (ubuntu-latest)
-- Installs Ansible
-- Uses local connection for deployment
-- Runs Ansible playbook with `--tags app`
-
-## Verification
-
-After deployment, verify:
-
-```bash
-curl http://localhost:8080
-```
-
-Expected output:
-```
 Hello, world!
-```
+Troubleshooting
+Ansible Playbook Fails
+Ensure the nodejs-server container is running (docker ps -a --filter name=nodejs-server).
+Verify python3 is installed inside the container.
+Re-run with verbose output: ansible-playbook -i inventory.ini node_service.yml --tags app -v.
+Port 8081 Not Responding
+Check PM2 logs inside the container: docker exec nodejs-server pm2 logs nodejs-app --lines 30.
+Ensure no other local service is blocking port 8081.
+Optional: Deploying to a Real VPS (DigitalOcean / AWS)
 
-## Troubleshooting
+When you are ready to deploy to a live cloud server:
 
-### Ansible Playbook Fails
-- Manually test with: `ansible-playbook -i inventory.ini node_service.yml --tags app`
-- Check if Node.js is already installed
-- Verify PM2 installation succeeded
-
-### Port 80 Permission Error
-- The playbook uses PM2 which should handle port 80
-- If issues persist, ensure no other service is using port 80
-- You may need to run with `sudo` for port 80 access
-
-## For DigitalOcean Deployment
-
-If you want to deploy to DigitalOcean instead of local:
-
-1. Use the [terraform-iac-lab](../terraform-iac-lab) project to create a droplet
-2. Update `inventory.ini` with droplet IP
-3. Update `.github/workflows/deploy.yml` to use SSH connection
-4. Add GitHub Secrets for `SSH_PRIVATE_KEY` and `DROPLET_IP`
-5. Update the workflow to connect to the droplet instead of local
-
-Example workflow changes for DigitalOcean:
-```yaml
-- name: Setup SSH
-  uses: webfactory/ssh-agent@v0.8.0
-  with:
-    ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-
-- name: Update inventory.ini with droplet IP
-  run: |
-    echo "[web]" > inventory.ini
-    echo "${{ secrets.DROPLET_IP }} ansible_user=root" >> inventory.ini
-```
+Provision a server (e.g., DigitalOcean droplet) using Terraform.
+Copy inventory.ini.example to inventory.ini and add your server IP and SSH user.
+In GitHub → Settings → Secrets and variables → Actions:
+Add Secrets: SERVER_IP, SERVER_USER, and SSH_PRIVATE_KEY.
+Add Variable: ENABLE_REMOTE_DEPLOY = true.
+Push to main to trigger the automated deploy-ssh job.
+<!-- ===== COPY END ===== -->
